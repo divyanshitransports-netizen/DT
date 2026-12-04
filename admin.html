@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin – Divyanshi Transport</title><meta name="robots" content="noindex">
+<style>
+:root{--p:#0b3d91;--a:#ff8a00;--bg:#f4f6fb;--t:#1b2333}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--t)}
+header{background:#111a33;color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center}
+header span{color:var(--a)}.wrap{max-width:1100px;margin:auto;padding:18px}
+button{background:var(--a);color:#fff;border:0;padding:7px 12px;border-radius:8px;cursor:pointer;font-weight:600;margin:2px}
+button.s{background:#e6e9f2;color:var(--t)}button.r{background:#d33}button.g{background:#1a8f4c}
+input{padding:9px;border:1px solid #ccd;border-radius:8px;width:100%;margin-bottom:8px}
+.card{background:#fff;border-radius:12px;padding:14px;box-shadow:0 2px 8px #0001;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.stats div{background:#fff;border-radius:12px;padding:14px;text-align:center;box-shadow:0 2px 8px #0001}.stats b{font-size:26px;color:var(--p);display:block}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tabs button{background:#e6e9f2;color:var(--t)}.tabs button.on{background:var(--p);color:#fff}
+.tag{padding:2px 9px;border-radius:99px;font-size:12px;background:#fff0cc}.verified,.live,.accepted{background:#d5f3e0}.rejected,.suspended,.paused{background:#fbd9d9}
+.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}.hide{display:none}
+</style></head><body>
+<header><b>DIVYANSHI <span>ADMIN</span></b><button class="s" id="lo" onclick="auth.signOut()">Logout</button></header>
+<div class="wrap">
+<div id="login" class="card" style="max-width:380px;margin:40px auto"><h3>Super Admin Login</h3>
+<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button onclick="doLogin()">Login</button><p id="er" style="color:#d33"></p></div>
+<div id="app" class="hide"><div class="stats" id="stats"></div><div class="tabs" id="tabs"></div><div id="pane"></div></div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyBOqgG0D5UHsNBqqHmwnQzlXFceRwTT2xE",authDomain:"divyanshi-transport.firebaseapp.com",projectId:"divyanshi-transport",storageBucket:"divyanshi-transport.firebasestorage.app",messagingSenderId:"269072258886",appId:"1:269072258886:web:d51cde423316e7b18cb747"});
+const auth=firebase.auth(),db=firebase.firestore(),$=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tag=s=>`<span class="tag ${esc(s)}">${esc(s)}</span>`;
+const T=['Verifications','Truck Verification','Load Approval','All Users','Bookings / Applications'];
+const get=async(c)=>(await db.collection(c).get()).docs.map(d=>({id:d.id,...d.data()}));
+async function doLogin(){try{await auth.signInWithEmailAndPassword($('#em').value,$('#pw').value)}catch(e){$('#er').textContent=e.message}}
+auth.onAuthStateChanged(async u=>{
+ if(!u){$('#login').classList.remove('hide');$('#app').classList.add('hide');return}
+ const s=await db.collection('users').doc(u.uid).get();
+ if(!s.exists||s.data().role!=='admin'){$('#er').textContent='Ye account admin nahi hai.';await auth.signOut();return}
+ $('#login').classList.add('hide');$('#app').classList.remove('hide');
+ $('#tabs').innerHTML=T.map(t=>`<button onclick="go('${t}')" data-t="${t}">${t}</button>`).join('');go(T[0])});
+async function stats(){const [u,t,l,a]=await Promise.all(['users','trucks','loads','applications'].map(get));
+ const n=(x,f)=>x.filter(f).length;
+ $('#stats').innerHTML=[['Companies',n(u,x=>x.role=='company')],['Truck Owners',n(u,x=>x.role=='owner')],['Trucks',t.length],['Active Loads',n(l,x=>x.status=='live')],
+ ['Pending Users',n(u,x=>x.status=='pending'&&x.role!='admin')],['Pending Loads',n(l,x=>x.status=='pending')],['Applications',a.length],['Accepted Bookings',n(a,x=>x.status=='accepted')]]
+ .map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join('');return{u,t,l,a}}
+async function go(t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));
+ const {u,t:tr,l,a}=await stats();let h='';
+ const btn=(c,id,s,lbl,k='')=>`<button class="${k}" onclick="setS('${c}','${id}','${s}','${t}')">${lbl}</button>`;
+ if(t==T[0])h=u.filter(x=>x.role!='admin'&&x.status=='pending').map(x=>`<div class="card row"><div><b>${esc(x.name)}</b> (${x.role}) ${tag(x.status)}<br>${esc(x.phone)} · ${esc(x.email)} · ${esc(x.city)}, ${esc(x.state)}<br>GST: ${esc(x.gst||'-')} · PAN: ${esc(x.pan||'-')}<br>${x.docUrl?`<a href="${esc(x.docUrl)}" target="_blank" rel="noopener">View Document</a>`:'No document'}</div><div>${btn('users',x.id,'verified','Verify','g')}${btn('users',x.id,'rejected','Reject','r')}</div></div>`).join('');
+ if(t==T[1])h=tr.filter(x=>x.status=='pending').map(x=>`<div class="card row"><div><b>${esc(x.regNo)}</b> ${tag(x.status)}<br>${esc(x.type)} · ${x.capacity}T · Owner: ${esc(x.ownerName)}<br>${x.docUrl?`<a href="${esc(x.docUrl)}" target="_blank" rel="noopener">View Document</a>`:''}</div><div>${btn('trucks',x.id,'verified','Verify','g')}${btn('trucks',x.id,'rejected','Reject','r')}</div></div>`).join('');
+ if(t==T[2])h=l.map(x=>`<div class="card row"><div><b>${esc(x.title)}</b> ${tag(x.status)}<br>${esc(x.companyName)} · ${esc(x.fromCity)} → ${esc(x.toCity)} · ${x.weight}T · ₹${x.freightPerTruck}/truck</div><div>${x.status=='pending'?btn('loads',x.id,'live','Approve','g'):''}${x.status!='rejected'?btn('loads',x.id,'rejected','Reject','r'):''}</div></div>`).join('');
+ if(t==T[3])h=u.filter(x=>x.role!='admin').map(x=>`<div class="card row"><div><b>${esc(x.name)}</b> (${x.role}) ${tag(x.status)}<br>${esc(x.phone)} · ${esc(x.email)}</div><div>${btn('users',x.id,'verified','Verify','g')}${btn('users',x.id,'suspended','Suspend','r')}<button class="r" onclick="delU('${x.id}')">Delete</button></div></div>`).join('');
+ if(t==T[4])h=a.map(x=>`<div class="card">${esc(x.loadTitle)} · ${esc(x.ownerName)} · Truck ${esc(x.regNo)} ${tag(x.status)}</div>`).join('');
+ $('#pane').innerHTML=h||'<div class="card">Kuch nahi mila.</div>'}
+async function setS(c,id,s,t){await db.collection(c).doc(id).update({status:s});go(t)}
+async function delU(id){if(confirm('User ka profile delete karein?')){await db.collection('users').doc(id).delete();go('All Users')}}
+</script></body></html>
