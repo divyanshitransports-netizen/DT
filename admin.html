@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Admin | Divyanshi Transport</title>
+<style>
+:root{--navy:#0B2A4A;--o:#F58220}*{box-sizing:border-box;margin:0}
+body{font:15px/1.5 system-ui,sans-serif;background:#f4f7fb;color:#16222f}
+header{background:var(--navy);color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.brand{display:flex;flex-direction:column;line-height:1;text-decoration:none;font-family:'Barlow Condensed',Impact,sans-serif;border-left:6px solid #F58220;padding-left:10px}
+.brand b{font-size:28px;font-weight:800;letter-spacing:1.5px;color:#0B2A4A}.brand span{font-size:13px;font-weight:700;letter-spacing:7px;color:#F58220;font-style:italic;margin-top:3px}
+.brand.w b{color:#fff}
+
+main{max-width:1000px;margin:20px auto;padding:0 16px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+button,input,select,textarea{font:inherit;padding:9px 12px;border-radius:7px;border:1.5px solid #cdd7e4}
+button{cursor:pointer;background:#fff;font-weight:600}.on,.p{background:var(--o)!important;color:#fff;border-color:var(--o)}
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.card.new{border-left:5px solid var(--o)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#login{max-width:340px;margin:80px auto;display:grid;gap:10px}.hide{display:none!important}
+small{color:#5a6878}.er{color:#b91c1c}
+</style></head><body>
+<div id="login" class="card"><a class="brand" href="admin.html" style="margin-bottom:8px"><b>DIVYANSHI</b><span>TRANSPORT</span></a><h2>Admin login</h2><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Password" autocomplete="current-password"><button class="p" id="lb">Log in</button><p class="er" id="le"></p></div>
+<div id="app" class="hide">
+<header><div style="display:flex;gap:12px;align-items:center"><a class="brand w" href="admin.html"><b>DIVYANSHI</b><span>TRANSPORT</span></a><b>Admin Panel</b></div><button id="out">Log out</button></header>
+<main><div class="tabs" id="tabs"></div><div id="view"></div></main></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// Fill in your real business details. Empty fields are hidden automatically.
+window.SITE_CONFIG = {
+  phone: "",        // e.g. "98XXXXXXXX"
+  whatsapp: "",     // leave empty to use phone
+  email: "",
+  address: "",      // used to show Google Map
+  mapsEmbed: "",    // optional: Google Maps > Share > Embed a map > copy the src URL
+  experience: "",   // e.g. "Serving customers since 20XX." (shown on About)
+  social: { Facebook: "", Instagram: "", YouTube: "" },
+  // Firebase > Project settings > Your apps > Web app
+  firebase: {
+    apiKey: "AIzaSyBOqgG0D5UHsNBqqHmwnQzlXFceRwTT2xE",
+    authDomain: "divyanshi-transport.firebaseapp.com",
+    projectId: "divyanshi-transport",
+    storageBucket: "divyanshi-transport.firebasestorage.app",
+    messagingSenderId: "269072258886",
+    appId: "1:269072258886:web:d51cde423316e7b18cb747",
+    measurementId: "G-JLHHTHR0VR"
+  }
+};
+</script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+firebase.initializeApp(SITE_CONFIG.firebase);const auth=firebase.auth(),db=firebase.firestore();
+const MANAGE={services:[['icon','Icon (emoji)'],['title','Service name'],['text','Description']],fleet:[['name','Vehicle name'],['category','Category'],['capacity','Capacity'],['image','Photo URL'],['details','Details']],drivers:[['name','Driver name'],['mobile','Mobile'],['notes','Notes']],vehicles:[['number','Vehicle number'],['type','Vehicle type'],['capacity','Capacity'],['notes','Notes']],testimonials:[['name','Customer name'],['company','Company (optional)'],['text','Real customer feedback']]};
+let tab='dashboard',unsub=null,first=true;
+$('#lb').onclick=()=>auth.signInWithEmailAndPassword($('#em').value,$('#pw').value).catch(()=>$('#le').textContent='Wrong email or password.');
+$('#out').onclick=()=>auth.signOut();
+auth.onAuthStateChanged(u=>{$('#login').classList.toggle('hide',!!u);$('#app').classList.toggle('hide',!u);if(u){if('Notification'in window&&Notification.permission==='default')Notification.requestPermission();show()}else if(unsub)unsub()});
+function show(){$('#tabs').innerHTML=['dashboard','enquiries','shipments',...Object.keys(MANAGE)].map(t=>`<button class="${t==tab?'on':''}" data-t="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('');
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;show()});if(unsub)unsub();tab=='dashboard'?dash():tab=='enquiries'?enq():tab=='shipments'?ship():manage(tab)}
+function enq(){first=true;unsub=db.collection('enquiries').orderBy('createdAt','desc').onSnapshot(s=>{
+ if(!first&&s.docChanges().some(c=>c.type=='added')){try{new Audio('data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YT1vT18A').play()}catch(e){}if(Notification.permission=='granted')new Notification('New transport enquiry')}first=false;
+ $('#view').innerHTML=s.empty?'<div class="card">No enquiries yet.</div>':s.docs.map(d=>{const x=d.data(),t=x.createdAt?x.createdAt.toDate().toLocaleString():'';
+ return`<div class="card ${x.status=='New'?'new':''}"><b>${esc(x.name)}</b> · <a href="tel:${esc(x.mobile)}">${esc(x.mobile)}</a> <small>${t}</small><p>${esc(x.pickup)} → ${esc(x.delivery)}</p><p>${esc(x.material)} · ${esc(x.vehicle)}</p>${x.message?`<p><small>${esc(x.message)}</small></p>`:''}
+ <div class="row"><select data-s="${d.id}">${['New','Contacted','Quoted','Closed'].map(o=>`<option ${o==x.status?'selected':''}>${o}</option>`).join('')}</select><a href="https://wa.me/91${esc(x.mobile)}" target="_blank"><button>WhatsApp</button></a><button data-x="${d.id}">Delete</button></div></div>`}).join('');
+ document.querySelectorAll('[data-s]').forEach(e=>e.onchange=()=>db.collection('enquiries').doc(e.dataset.s).update({status:e.value}));
+ document.querySelectorAll('[data-x]').forEach(e=>e.onclick=()=>confirm('Delete this enquiry?')&&db.collection('enquiries').doc(e.dataset.x).delete())})}
+function manage(c){const F=MANAGE[c];$('#view').innerHTML=`<div class="card"><div class="grid">${F.map(f=>`<input id="f_${f[0]}" placeholder="${f[1]}">`).join('')}</div><div class="row"><button class="p" id="add">Add</button></div></div><div id="list"></div>`;
+ $('#add').onclick=()=>{const o={order:Date.now()};F.forEach(f=>o[f[0]]=$('#f_'+f[0]).value.trim());if(!o[F[1]?F[1][0]:F[0][0]]&&!o.text)return;db.collection(c).add(o)};
+ unsub=db.collection(c).orderBy('order').onSnapshot(s=>{$('#list').innerHTML=s.empty?'<div class="card">Nothing added yet.</div>':s.docs.map(d=>{const x=d.data();return`<div class="card">${F.map(f=>`<div><small>${f[1]}</small><br>${esc(x[f[0]])}</div>`).join('')}<div class="row"><button data-x="${d.id}">Delete</button></div></div>`}).join('');
+ document.querySelectorAll('[data-x]').forEach(e=>e.onclick=()=>confirm('Delete?')&&db.collection(c).doc(e.dataset.x).delete())})}
+
+const ST=['Booked','Picked Up','In Transit','At Hub','Out for Delivery','Delivered','Cancelled'];
+async function dash(){$('#view').innerHTML='Loading…';const[e,s]=await Promise.all([db.collection('enquiries').where('status','==','New').get(),db.collection('shipments').get()]);
+ const L=s.docs.map(d=>d.data()),n=st=>L.filter(x=>x.status==st).length,sum=f=>L.filter(f).reduce((a,x)=>a+(+x.amount||0),0);
+ const box=(t,v)=>`<div class="card"><small>${t}</small><h2>${v}</h2></div>`;
+ $('#view').innerHTML=`<div class="grid">${box('New enquiries',e.size)}${box('Total shipments',L.length)}${box('In transit',n('In Transit')+n('At Hub')+n('Out for Delivery'))}${box('Delivered',n('Delivered'))}${box('Billed amount (₹)',sum(x=>x.status!='Cancelled').toLocaleString('en-IN'))}${box('Payment pending (₹)',sum(x=>x.payment!='Paid'&&x.status!='Cancelled').toLocaleString('en-IN'))}</div>`}
+async function newId(){for(;;){const r=crypto.getRandomValues(new Uint8Array(4)),id='DT'+new Date().toISOString().slice(2,10).replace(/-/g,'')+Array.from(r,b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');if(!(await db.collection('tracking').doc(id).get()).exists)return id}}
+function ship(){const F=[['name','Customer name'],['mobile','Customer mobile'],['pickup','Pickup'],['delivery','Delivery'],['material','Material'],['driver','Driver'],['vehicle','Vehicle no.'],['amount','Amount (₹)']];
+ $('#view').innerHTML=`<div class="card"><b>New shipment</b><div class="grid" style="margin-top:8px">${F.map(f=>`<input id="s_${f[0]}" placeholder="${f[1]}">`).join('')}<select id="s_payment"><option>Pending</option><option>Partial</option><option>Paid</option></select></div><div class="row"><button class="p" id="mk">Create shipment & tracking ID</button><small id="mm"></small></div></div><div id="list"></div>`;
+ $('#mk').onclick=async()=>{const o={};F.forEach(f=>o[f[0]]=$('#s_'+f[0]).value.trim());o.payment=$('#s_payment').value;if(!o.name||!o.pickup||!o.delivery){$('#mm').textContent='Name, pickup and delivery are required.';return}
+  const id=await newId(),ev={status:'Booked',note:'Shipment booked',at:Date.now()};
+  await db.collection('shipments').doc(id).set({...o,id,status:'Booked',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+  await db.collection('tracking').doc(id).set({pickup:o.pickup,delivery:o.delivery,status:'Booked',events:[ev]});$('#mm').textContent='Created: '+id;F.forEach(f=>$('#s_'+f[0]).value='')};
+ unsub=db.collection('shipments').orderBy('createdAt','desc').onSnapshot(s=>{$('#list').innerHTML=s.empty?'<div class="card">No shipments yet.</div>':s.docs.map(d=>{const x=d.data(),link=location.origin+location.pathname.replace('admin.html','index.html')+'?id='+x.id+'#track';
+  return`<div class="card"><b>${x.id}</b> · ${esc(x.status)} <small>${esc(x.name)} ${esc(x.mobile)}</small><p>${esc(x.pickup)} → ${esc(x.delivery)} · ${esc(x.material)}</p><small>Driver: ${esc(x.driver||'-')} · Vehicle: ${esc(x.vehicle||'-')} · ₹${esc(x.amount||0)} (${esc(x.payment)})</small>
+  <div class="row"><select id="st_${x.id}">${ST.map(t=>`<option ${t==x.status?'selected':''}>${t}</option>`).join('')}</select><input id="nt_${x.id}" placeholder="Note / location"><button class="p" data-u="${x.id}">Add update</button><select data-p="${x.id}">${['Pending','Partial','Paid'].map(t=>`<option ${t==x.payment?'selected':''}>${t}</option>`).join('')}</select><a target="_blank" href="https://wa.me/91${esc(x.mobile)}?text=${encodeURIComponent('Your Divyanshi Transport shipment '+x.id+' can be tracked here: '+link)}"><button>Send ID on WhatsApp</button></a></div></div>`}).join('');
+  document.querySelectorAll('[data-u]').forEach(b=>b.onclick=async()=>{const id=b.dataset.u,status=$('#st_'+id).value,ev={status,note:$('#nt_'+id).value.trim(),at:Date.now()},A=firebase.firestore.FieldValue.arrayUnion(ev);
+   await db.collection('shipments').doc(id).update({status});await db.collection('tracking').doc(id).update({status,events:A})});
+  document.querySelectorAll('[data-p]').forEach(e=>e.onchange=()=>db.collection('shipments').doc(e.dataset.p).update({payment:e.value}))})}
+</script></body></html>
