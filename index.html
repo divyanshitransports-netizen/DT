@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Divyanshi Transport – All India B2B Transport Marketplace</title>
+<meta name="description" content="Companies post transport loads, truck owners find loads. All India B2B logistics marketplace.">
+<style>
+:root{--p:#0b3d91;--a:#ff8a00;--bg:#f4f6fb;--t:#1b2333;--m:#667}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--t)}
+header{background:var(--p);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header b{font-size:20px}header b span{color:var(--a)}
+button,.btn{background:var(--a);color:#fff;border:0;padding:9px 16px;border-radius:8px;cursor:pointer;font-weight:600}
+button.s{background:#e6e9f2;color:var(--t)}button.r{background:#d33}button.g{background:#1a8f4c}
+.hero{background:linear-gradient(135deg,var(--p),#1a5fd0);color:#fff;padding:60px 20px;text-align:center}
+.hero h1{margin:0 0 10px;font-size:clamp(26px,5vw,44px)}.hero p{max-width:640px;margin:0 auto 22px;opacity:.9}
+.wrap{max-width:1000px;margin:auto;padding:18px}
+.card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px #0001;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+input,select,textarea{width:100%;padding:9px;border:1px solid #ccd;border-radius:8px;font:inherit}
+label{font-size:13px;color:var(--m)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.tabs button{background:#e6e9f2;color:var(--t)}.tabs button.on{background:var(--p);color:#fff}
+.tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:#e6e9f2}
+.verified,.live,.accepted{background:#d5f3e0;color:#116b36}.pending,.applied,.shortlisted{background:#fff0cc;color:#8a5b00}.rejected,.paused{background:#fbd9d9;color:#a21}
+.warn{background:#fff0cc;padding:10px;border-radius:8px;margin-bottom:12px}.hide{display:none}
+.row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+</style></head><body>
+<header><b>DIVYANSHI <span>TRANSPORT</span></b><div id="nav"></div></header>
+<div id="home"><div class="hero"><h1>India's B2B Transport &amp; Logistics Marketplace</h1>
+<p>Companies post loads. Truck owners find work by location, route and capacity. Verified, transparent, all India.</p>
+<button onclick="showAuth('company','register')">Company Register</button> <button class="s" onclick="showAuth('owner','register')">Truck Owner Register</button></div>
+<div class="wrap grid"><div class="card"><h3>1. Register &amp; Verify</h3>Upload documents; admin verifies your account.</div>
+<div class="card"><h3>2. Post / Find Loads</h3>Companies post work, owners apply with their trucks.</div>
+<div class="card"><h3>3. Book &amp; Deliver</h3>Accept applications and confirm bookings.</div></div></div>
+
+<div id="auth" class="wrap hide"><div class="card" style="max-width:640px;margin:auto">
+<h2 id="aT"></h2><form id="aF" class="f" onsubmit="return submitAuth(event)"></form>
+<p id="aE" style="color:#d33"></p><p><a href="#" onclick="toggleAuth();return false">Switch Login / Register</a></p></div></div>
+
+<div id="dash" class="wrap hide"><div id="banner"></div><div class="tabs" id="tabs"></div><div id="pane"></div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyBOqgG0D5UHsNBqqHmwnQzlXFceRwTT2xE",authDomain:"divyanshi-transport.firebaseapp.com",projectId:"divyanshi-transport",storageBucket:"divyanshi-transport.firebasestorage.app",messagingSenderId:"269072258886",appId:"1:269072258886:web:d51cde423316e7b18cb747"});
+const auth=firebase.auth(),db=firebase.firestore(),st=firebase.storage(),TS=()=>firebase.firestore.FieldValue.serverTimestamp();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me=null,role='company',mode='login',reg=false,tab='';
+const TRUCKS=['Open Body','Container','Trailer','Tanker','Tipper','Mini Truck','Other'];
+const inp=(n,l,t='text',req=1)=>`<div><label>${l}</label><input name="${n}" type="${t}" ${req?'required':''}></div>`;
+const sel=(n,l,o)=>`<div><label>${l}</label><select name="${n}">${o.map(x=>`<option>${x}</option>`).join('')}</select></div>`;
+const tag=s=>`<span class="tag ${esc(s)}">${esc(s)}</span>`;
+
+function view(v){['home','auth','dash'].forEach(i=>$('#'+i).classList.toggle('hide',i!==v));nav()}
+function nav(){$('#nav').innerHTML=me?`${esc(me.name)} (${me.role}) <button class="s" onclick="auth.signOut()">Logout</button>`:
+`<button class="s" onclick="showAuth('company','login')">Company Login</button> <button class="s" onclick="showAuth('owner','login')">Owner Login</button>`}
+function showAuth(r,m){role=r;mode=m;drawAuth();view('auth')}
+function toggleAuth(){mode=mode=='login'?'register':'login';drawAuth()}
+function drawAuth(){
+ $('#aT').textContent=(role=='company'?'Company ':'Truck Owner ')+(mode=='login'?'Login':'Registration');$('#aE').textContent='';
+ let h=inp('email','Email','email')+inp('password','Password (min 6)','password');
+ if(mode=='register'){
+  h=(role=='company'?inp('name','Company Name')+inp('person','Owner / Director Name'):inp('name','Owner Name'))+
+   inp('phone','Mobile Number','tel')+inp('whatsapp','WhatsApp Number','tel',0)+h+
+   inp('address','Complete Address')+inp('state','State')+inp('district','District')+inp('city','City')+
+   (role=='company'?inp('pin','PIN Code')+inp('gst','GST Number')+inp('pan','PAN Number')+inp('cin','CIN (if applicable)','text',0)
+    :inp('pan','PAN Number')+inp('bank','Bank Account / IFSC'))+
+   `<div><label>${role=='company'?'GST / Registration Certificate':'RC Book / Permit / Insurance'} (PDF/Image)</label><input name="doc" type="file" accept="image/*,.pdf" required></div>`;
+ }
+ $('#aF').innerHTML=h+`<div style="grid-column:1/-1"><button>${mode=='login'?'Login':'Register'}</button></div>`}
+async function submitAuth(e){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));$('#aE').textContent='';
+ try{
+  if(mode=='login'){await auth.signInWithEmailAndPassword(d.email,d.password);return false}
+  reg=true;const c=await auth.createUserWithEmailAndPassword(d.email,d.password);const uid=c.user.uid;
+  const f=e.target.doc.files[0];let url='';
+  if(f){if(f.size>5e6)throw Error('File max 5MB');const r=st.ref(`docs/${uid}/${Date.now()}_${f.name.replace(/[^\w.]/g,'_')}`);await r.put(f);url=await r.getDownloadURL()}
+  const {password,doc,...rest}=d;
+  await db.collection('users').doc(uid).set({...rest,role,status:'pending',docUrl:url,createdAt:TS()});
+  reg=false;await boot(c.user)
+ }catch(x){reg=false;$('#aE').textContent=x.message}
+ return false}
+
+auth.onAuthStateChanged(async u=>{if(reg)return;if(!u){me=null;view('home');return}await boot(u)});
+async function boot(u){const s=await db.collection('users').doc(u.uid).get();
+ if(!s.exists){me=null;view('home');return}
+ me={uid:u.uid,...s.data()};if(me.role=='admin'){location.href='admin.html';return}
+ const t=me.role=='company'?['Post Load','My Loads','Applications','Find Trucks']:['My Trucks','Find Loads','My Applications'];
+ $('#tabs').innerHTML=t.map(x=>`<button onclick="go('${x}')" data-t="${x}">${x}</button>`).join('');
+ $('#banner').innerHTML=me.status=='verified'?'':`<div class="warn">Account status: <b>${esc(me.status)}</b>. ${me.status=='pending'?'Admin verification baaki hai – tab tak load post/apply nahi kar sakte.':'Aapka account approve nahi hua. Admin se sampark karein.'}</div>`;
+ view('dash');go(t[0])}
+function go(t){tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));
+ ({'Post Load':postLoad,'My Loads':myLoads,'Applications':compApps,'Find Trucks':findTrucks,'My Trucks':myTrucks,'Find Loads':findLoads,'My Applications':myApps})[t]()}
+const ok=()=>me.status=='verified'||(alert('Pehle admin verification zaruri hai'),false);
+const list=async(col,f,v)=>(await db.collection(col).where(f,'==',v).get()).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+
+// ---------- COMPANY ----------
+function postLoad(){$('#pane').innerHTML=`<div class="card"><h3>Post Transport Work</h3><form class="f" onsubmit="savePost(event)">
+${inp('title','Work / Load Title')}${inp('material','Material Name')}${inp('weight','Total Weight (Ton)','number')}${inp('trucksNeeded','Trucks Required','number')}
+${inp('loadDate','Loading Date','date')}${inp('deliveryDate','Delivery Date','date')}
+${inp('fromState','Loading State')}${inp('fromCity','Loading City')}${inp('fromAddr','Loading Address / Maps Link')}
+${inp('toState','Destination State')}${inp('toCity','Destination City')}${inp('toAddr','Unloading Address / Maps Link')}
+${sel('truckType','Truck Type',TRUCKS)}${inp('capacity','Capacity (Ton)','number')}${inp('axles','Axles','number',0)}
+${inp('freightPerTruck','Freight per Truck (₹)','number')}${inp('advance','Advance Payment (₹)','number',0)}${inp('payTerms','Payment Terms / Timeline','text',0)}
+<div style="grid-column:1/-1"><label>Description / Special Requirements</label><textarea name="desc" rows="2"></textarea></div>
+<div style="grid-column:1/-1"><button>Submit for Approval</button></div></form></div>`}
+async function savePost(e){e.preventDefault();if(!ok())return;const d=Object.fromEntries(new FormData(e.target));
+ ['weight','trucksNeeded','capacity','axles','freightPerTruck','advance'].forEach(k=>d[k]=Number(d[k]||0));
+ d.totalFreight=d.freightPerTruck*d.trucksNeeded;d.remaining=d.totalFreight-d.advance;
+ await db.collection('loads').add({...d,companyId:me.uid,companyName:me.name,status:'pending',createdAt:TS()});
+ alert('Load submit ho gaya. Admin approval ke baad live hoga.');go('My Loads')}
+async function myLoads(){const l=await list('loads','companyId',me.uid);
+ $('#pane').innerHTML=l.map(x=>`<div class="card row"><div><b>${esc(x.title)}</b> ${tag(x.status)}<br>${esc(x.fromCity)} → ${esc(x.toCity)} · ${esc(x.material)} · ${x.weight}T · ₹${x.freightPerTruck}/truck</div>
+ <div>${x.status=='live'?`<button class="s" onclick="setLoad('${x.id}','paused')">Pause</button>`:''}${x.status=='paused'?`<button class="g" onclick="setLoad('${x.id}','live')">Resume</button>`:''}
+ <button class="r" onclick="delLoad('${x.id}')">Delete</button></div></div>`).join('')||'<div class="card">Koi load nahi.</div>'}
+async function setLoad(id,s){await db.collection('loads').doc(id).update({status:s});myLoads()}
+async function delLoad(id){if(confirm('Delete karein?')){await db.collection('loads').doc(id).delete();myLoads()}}
+async function compApps(){const l=await list('applications','companyId',me.uid);
+ $('#pane').innerHTML=l.map(x=>`<div class="card row"><div><b>${esc(x.loadTitle)}</b> ${tag(x.status)}<br>${esc(x.ownerName)} · ${esc(x.phone)} · Truck ${esc(x.regNo)} (${esc(x.truckType)}, ${x.capacity}T)</div>
+ <div>${['accepted','shortlisted','rejected'].map(s=>`<button class="${s=='rejected'?'r':s=='accepted'?'g':'s'}" onclick="setApp('${x.id}','${s}')">${s}</button>`).join(' ')}</div></div>`).join('')||'<div class="card">Koi application nahi.</div>'}
+async function setApp(id,s){await db.collection('applications').doc(id).update({status:s});compApps()}
+async function findTrucks(){const l=await list('trucks','status','verified');
+ $('#pane').innerHTML=`<input id="q" placeholder="Filter: type / city / capacity" oninput="filt()" style="margin-bottom:10px"><div id="ls">`+l.map(x=>`<div class="card item"><b>${esc(x.regNo)}</b> ${tag('verified')}<br>${esc(x.type)} · ${x.capacity}T · ${esc(x.model||'')} · Location: ${esc(x.location||'-')}<br>Owner: ${esc(x.ownerName)} · ${esc(x.phone)}</div>`).join('')+'</div>'}
+function filt(){const q=$('#q').value.toLowerCase();document.querySelectorAll('.item').forEach(i=>i.style.display=i.textContent.toLowerCase().includes(q)?'':'none')}
+
+// ---------- OWNER ----------
+async function myTrucks(){const l=await list('trucks','ownerId',me.uid);
+ $('#pane').innerHTML=`<div class="card"><h3>Add Truck</h3><form class="f" onsubmit="addTruck(event)">${inp('regNo','Registration Number')}${sel('type','Truck Type',TRUCKS)}${inp('model','Model','text',0)}${inp('capacity','Capacity (Ton)','number')}${inp('wheels','Wheels','number',0)}${inp('axles','Axles','number',0)}${inp('location','Current Location (City, State)')}
+ <div><label>RC / Insurance document</label><input name="doc" type="file" accept="image/*,.pdf" required></div><div><button>Add Truck</button></div></form></div>`+
+ l.map(x=>`<div class="card row"><div><b>${esc(x.regNo)}</b> ${tag(x.status)}<br>${esc(x.type)} · ${x.capacity}T · ${esc(x.location)}</div><button class="r" onclick="delTruck('${x.id}')">Delete</button></div>`).join('')}
+async function addTruck(e){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const f=e.target.doc.files[0];
+ if(f.size>5e6)return alert('File max 5MB');const r=st.ref(`docs/${me.uid}/truck_${Date.now()}_${f.name.replace(/[^\w.]/g,'_')}`);await r.put(f);
+ const {doc,...rest}=d;rest.capacity=Number(rest.capacity);
+ await db.collection('trucks').add({...rest,docUrl:await r.getDownloadURL(),ownerId:me.uid,ownerName:me.name,phone:me.phone,status:'pending',createdAt:TS()});myTrucks()}
+async function delTruck(id){if(confirm('Delete?')){await db.collection('trucks').doc(id).delete();myTrucks()}}
+async function findLoads(){const l=await list('loads','status','live');
+ $('#pane').innerHTML=`<input id="q" placeholder="Filter: state / city / truck type / material" oninput="filt()" style="margin-bottom:10px"><div id="ls">`+
+ l.map(x=>`<div class="card item row"><div><b>${esc(x.title)}</b> ${tag('live')}<br>🏢 ${esc(x.companyName)} ✔<br>📍 ${esc(x.fromCity)}, ${esc(x.fromState)} → ${esc(x.toCity)}, ${esc(x.toState)}<br>
+ ${esc(x.material)} · ${x.weight}T · ${esc(x.truckType)} ${x.capacity}T · ${x.trucksNeeded} trucks · Loading ${esc(x.loadDate)}<br><b>₹${x.freightPerTruck}/truck</b></div>
+ <button onclick="apply('${x.id}')">Apply / Book Truck</button></div>`).join('')+'</div>'}
+async function apply(id){if(!ok())return;const t=(await list('trucks','ownerId',me.uid)).filter(x=>x.status=='verified');
+ if(!t.length)return alert('Pehle koi verified truck add karein.');
+ const n=prompt('Truck chunein (number likhein):\n'+t.map((x,i)=>`${i+1}. ${x.regNo} (${x.type} ${x.capacity}T)`).join('\n'),'1');const k=t[Number(n)-1];if(!k)return;
+ const L=(await db.collection('loads').doc(id).get()).data();
+ await db.collection('applications').add({loadId:id,loadTitle:L.title,companyId:L.companyId,ownerId:me.uid,ownerName:me.name,phone:me.phone,truckId:k.id,regNo:k.regNo,truckType:k.type,capacity:k.capacity,status:'applied',createdAt:TS()});
+ alert('Application bhej di gayi.')}
+async function myApps(){const l=await list('applications','ownerId',me.uid);
+ $('#pane').innerHTML=l.map(x=>`<div class="card"><b>${esc(x.loadTitle)}</b> ${tag(x.status)}<br>Truck ${esc(x.regNo)}</div>`).join('')||'<div class="card">Koi application nahi.</div>'}
+</script></body></html>
